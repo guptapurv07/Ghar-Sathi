@@ -66,36 +66,116 @@ How it learns, without forms to fill in:
 - **Corrections:** "No, we cook more on Sundays" is remembered.
 - **Privacy:** every memory stays on the phone. Nothing is uploaded.
 
-## How it works
+## System architecture
+
+Everything runs inside the phone. The app has four layers: it **senses** the home, **understands** what it sensed with on-device AI, **decides** what matters using a private memory of the family, and **acts** by alerting the right person or controlling an appliance.
 
 ```mermaid
-flowchart LR
-    subgraph Sensors["Phone sensors"]
-        MIC["Microphone"]
-        ACC["Accelerometer"]
-        CAM["Camera"]
-        VOICE["Voice"]
+flowchart TB
+    subgraph PHONE["Inside the phone: nothing leaves it"]
+        direction TB
+        subgraph SENSE["1. Sensing layer"]
+            MIC["Microphone"]
+            ACC["Accelerometer"]
+            CAM["Camera"]
+            VIN["Voice input"]
+            CTX["Context signals: charging, home Wi-Fi, calendar"]
+        end
+        subgraph UNDERSTAND["2. On-device AI layer"]
+            TAP["Tap analyser: gas level from the ring"]
+            SND["Sound classifier: appliance beeps"]
+            OCR["Text recognition: meter readings and error codes"]
+            SPK["Speaker recognition: who is talking"]
+            STT["Speech to text: Hindi and English"]
+        end
+        subgraph DECIDE["3. Home brain"]
+            MEM[("Home memory: family profiles, appliances, usage history")]
+            PRED["Prediction engine: gas run-out day, monthly units vs slab"]
+            LIB["Error-code library: meaning and safe-or-call advice"]
+            NUDGE["Nudge engine: who to tell, when and how"]
+        end
+        subgraph ACT["4. Action layer"]
+            NOTE["Personal notifications"]
+            TTS["Voice replies in Hindi or English"]
+            IR["IR blaster: AC and TV control"]
+        end
     end
-    subgraph OnDevice["On-device AI"]
-        SOUND["Sound model: taps and beeps"]
-        OCR["Text recognition: meter and error codes"]
-        SPK["Voice recognition: who is talking"]
-    end
-    MEM[("Private home memory, per family member")]
-    subgraph Actions["Actions"]
-        ALERT["Personal alerts in Hindi or English"]
-        IR["IR blaster: AC and TV"]
-    end
-    MIC --> SOUND
-    ACC --> SOUND
+
+    MIC --> TAP
+    ACC --> TAP
+    MIC --> SND
     CAM --> OCR
-    VOICE --> SPK
-    SOUND --> MEM
+    VIN --> SPK
+    VIN --> STT
+    CTX --> MEM
+
+    TAP --> MEM
+    SND --> LIB
     OCR --> MEM
-    SPK --> MEM
-    MEM --> ALERT
-    MEM --> IR
+    OCR --> LIB
+    SPK --> NUDGE
+    STT --> NUDGE
+
+    MEM --> PRED
+    PRED --> NUDGE
+    LIB --> NUDGE
+    MEM --> NUDGE
+
+    NUDGE --> NOTE
+    NUDGE --> TTS
+    NUDGE --> IR
 ```
+
+### What each layer does
+
+| Layer | Parts | Job |
+|---|---|---|
+| **1. Sensing** | Microphone, accelerometer, camera, voice input, context signals | Collect raw signals from the home using only the phone's own hardware |
+| **2. On-device AI** | Tap analyser, sound classifier, text recognition, speaker recognition, speech to text | Turn raw signals into facts: "gas is at half", "meter reads 4,512", "this is Dad speaking" |
+| **3. Home brain** | Home memory, prediction engine, error-code library, nudge engine | Remember each family member and the home's history, predict what happens next, and decide who needs to know |
+| **4. Action** | Notifications, voice replies, IR blaster | Tell the right person in the right language, or act on an appliance directly |
+
+### Example: one gas level check, end to end
+
+The numbers here are an example of what the app would say.
+
+```mermaid
+sequenceDiagram
+    actor Dadi
+    participant S as Microphone and accelerometer
+    participant T as Tap analyser
+    participant M as Home memory
+    participant P as Prediction engine
+    participant N as Nudge engine
+    actor Mom
+    Dadi->>S: Taps the cylinder with a spoon
+    S->>T: Sound and vibration of the tap
+    T->>M: Gas level is Half
+    M->>P: Past levels and this family's usage
+    P->>N: Gas runs out in about 6 days
+    N->>Dadi: Voice note in Hindi: gas is half full
+    N->>Mom: Book a refill by Friday, with a one-tap reminder
+```
+
+### Design choices
+
+- **Phone only.** No extra hardware, so it works in any home that already has the phone.
+- **On-device and offline.** The app keeps a detailed memory of the family, so that memory never leaves the phone. It also keeps working without internet.
+- **One shared memory.** All three features write to the same home memory, so a new feature (like water-tank alerts) plugs into the same brain instead of becoming a separate app.
+- **Person first, not device first.** The nudge engine decides who should hear about each event, so the same event reaches Dadi as a Hindi voice note and Mom as a booking reminder.
+
+### Planned tech stack
+
+| Part | Built with |
+|---|---|
+| App | Android (Kotlin) |
+| Text recognition | Google ML Kit, on-device |
+| Tap analyser and sound classifier | TensorFlow Lite models |
+| Speaker recognition | On-device speaker-embedding model (TensorFlow Lite) |
+| Speech in and out | Android speech recognition and text-to-speech, Hindi and English |
+| Home memory | Room (SQLite) database on the phone |
+| IR control | Android `ConsumerIrManager` |
+| Reminders | Android WorkManager and notifications |
 
 ## Why it's new
 
@@ -135,8 +215,9 @@ The recording method and analysis script are in [`experiments/gas-tap-test`](exp
 
 ## Team
 
-- [Name] · [Role]
-- [Name] · [Role]
+- Apurv (Team Lead)
+- Arnav
+- Kartikey
 
 ## References
 
